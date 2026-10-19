@@ -1686,7 +1686,7 @@ with tab_pipeline:
                     <!-- Mental Availability -->
                     <g transform="translate(380, 120)">
                         <circle cx="0" cy="0" r="52" fill="#93DFE3" stroke="#000050" stroke-width="3"/>
-                        <text x="0" y="-12" font-size="11" font-weight="bold" fill="#000050" text-anchor="middle">Mental Avail.</text>
+                        <text x="0" y="-12" font-size="11" font-weight="bold" fill="#000050" text-anchor="middle">Cons.</text>
                         <text id="c_ma" x="0" y="8" font-size="14" font-weight="900" fill="#dc2626" text-anchor="middle">0.0</text>
                         <text x="0" y="24" font-size="7.5" fill="#64748b" text-anchor="middle">Base T0: {t0_ma/1e6:.2f}M</text>
                     </g>
@@ -1694,7 +1694,7 @@ with tab_pipeline:
                     <!-- Activación Digital -->
                     <g transform="translate(500, 460)">
                         <circle cx="0" cy="0" r="52" fill="#788BFF" stroke="#000050" stroke-width="3"/>
-                        <text x="0" y="-12" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">Activación Dig.</text>
+                        <text x="0" y="-12" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">Apps Down.</text>
                         <text id="c_ad" x="0" y="8" font-size="14" font-weight="900" fill="#B0F467" text-anchor="middle">0.0</text>
                         <text x="0" y="24" font-size="7.5" fill="#e2e8f0" text-anchor="middle">Base T0: {t0_ad/1e6:.2f}M</text>
                     </g>
@@ -1702,7 +1702,7 @@ with tab_pipeline:
                     <!-- Consumo Frecuente -->
                     <g transform="translate(550, 220)">
                         <circle cx="0" cy="0" r="52" fill="#00DBEE" stroke="#000050" stroke-width="3"/>
-                        <text x="0" y="-12" font-size="11" font-weight="bold" fill="#000050" text-anchor="middle">Consumo Frec.</text>
+                        <text x="0" y="-12" font-size="11" font-weight="bold" fill="#000050" text-anchor="middle">Pur. Int.</text>
                         <text id="c_cf" x="0" y="8" font-size="14" font-weight="900" fill="#000050" text-anchor="middle">0.0</text>
                         <text x="0" y="24" font-size="7.5" fill="#64748b" text-anchor="middle">Base T0: {t0_cf/1e6:.2f}M</text>
                     </g>
