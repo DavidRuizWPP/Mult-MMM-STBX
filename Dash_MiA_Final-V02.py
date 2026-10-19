@@ -1710,7 +1710,7 @@ with tab_pipeline:
                     <!-- AWOS -->
                     <g transform="translate(735, 290)">
                         <circle cx="0" cy="0" r="55" fill="#000050" stroke="#dc2626" stroke-width="4"/>
-                        <text x="0" y="-12" font-size="14" font-weight="900" fill="#ffffff" text-anchor="middle">AWOS</text>
+                        <text x="0" y="-12" font-size="14" font-weight="900" fill="#ffffff" text-anchor="middle">ADTS</text>
                         <text id="c_awos" x="0" y="8" font-size="14" font-weight="900" fill="#B0F467" text-anchor="middle">0.0</text>
                         <text x="0" y="25" font-size="7.5" fill="#93DFE3" text-anchor="middle">Base T0: {t0_awos/1e6:.2f}M</text>
                     </g>
