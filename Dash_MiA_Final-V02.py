@@ -2095,3 +2095,480 @@ with tab_pipeline:
                     df_tbl_display["Mix %"] = df_tbl_display["Mix %"].apply(lambda v: f"{v:.1f}%")
 
                     st.dataframe(df_tbl_display, use_container_width=True, hide_index=True)
+# ##############################################################################
+# TAB 5: PLAN DE MEDIOS (CAMPAIGN SIMULATOR & FORECAST) - ADAPTABLE STBX / MULTI-BRAND
+# ##############################################################################
+with tab_campaign:
+    st.markdown(f"""
+        <div class="section-card">
+            <span class="section-badge">🔮 Simulador de Campaña Multi-MMM</span>
+            <h3 style="margin: 0; font-size: 1.25rem; font-weight: 800; color: #000050;">
+                Seguimiento Táctico de Campaña: Ventas Reales (Devengadas) vs. Proyección de Forecast
+            </h3>
+            <p style="margin: 0.2rem 0 0 0; font-size: 0.85rem; color: #64748b;">
+                Atribución por Driver y Canal de Medios, descomposición del embudo cross-funnel y balance de ejecución presupuestaria.
+            </p>
+        </div>
+    """, unsafe_allow_html=True)
+
+    # 1. Búsqueda y Pre-lectura de Plan de Medios local (Soporta STBX, Domino's, etc.)
+    posibles_planes_locales = [
+        "MediaPlan_STBX.csv", "MediaPlan_STBX.xlsx",
+        "MediaPlan.xlsx", "MediaPlan.xls", "MediaPlan.csv",
+        "PlanDeMedios.xlsx", "PlanDeMedios.xls", "PlanDeMedios.csv"
+    ]
+    plan_local_detectado = next((f for f in posibles_planes_locales if os.path.exists(f)), None)
+
+    c_up_plan1, c_up_plan2 = st.columns([1.8, 2.2])
+    with c_up_plan1:
+        upload_plan_user = st.file_uploader(
+            "📂 Cargar Plan de Medios de Campaña (.xlsx, .xls o .csv):",
+            type=["xlsx", "xls", "csv"],
+            key="uploader_tab5_plan",
+            help="Sube aquí el archivo de Plan de Medios. Si no subes ninguno, se tomará automáticamente el de la carpeta local."
+        )
+
+    def cargar_archivo_universal_tab5(name_or_buf):
+        if name_or_buf is None: return None
+        if hasattr(name_or_buf, 'read'):
+            name_or_buf.seek(0)
+            content = name_or_buf.read()
+            fname = getattr(name_or_buf, 'name', '').lower()
+            if fname.endswith(('.xlsx', '.xls')):
+                return pd.read_excel(io.BytesIO(content))
+            try:
+                return pd.read_csv(io.BytesIO(content), encoding="utf-8")
+            except:
+                return pd.read_csv(io.BytesIO(content), encoding="latin1")
+        elif isinstance(name_or_buf, str) and os.path.exists(name_or_buf):
+            f_lower = name_or_buf.lower()
+            if f_lower.endswith(('.xlsx', '.xls')):
+                return pd.read_excel(name_or_buf)
+            try:
+                return pd.read_csv(name_or_buf, encoding="utf-8")
+            except:
+                return pd.read_csv(name_or_buf, encoding="latin1")
+        return None
+
+    if upload_plan_user is not None:
+        df_plan_raw = cargar_archivo_universal_tab5(upload_plan_user)
+        msg_origen_plan = f"✅ Plan activo cargado por el usuario: `{upload_plan_user.name}`"
+    elif plan_local_detectado is not None:
+        df_plan_raw = cargar_archivo_universal_tab5(plan_local_detectado)
+        msg_origen_plan = f"📁 Pre-lectura automática desde archivo local: `{plan_local_detectado}`"
+    else:
+        df_plan_raw = None
+        msg_origen_plan = "⚠️ No se detectó un archivo de plan en la carpeta local ni en el cargador."
+
+    # Introspección dinámica de curvas (Prioriza STBX si curv_df no está asignado)
+    if curv_df is not None:
+        df_curvas_uso = curv_df.copy()
+    elif os.path.exists("CurvasMedioSTBX_V02__2Base.csv"):
+        df_curvas_uso = cargar_archivo_universal_tab5("CurvasMedioSTBX_V02__2Base.csv")
+    elif os.path.exists("CurvasMedioDom.csv"):
+        df_curvas_uso = cargar_archivo_universal_tab5("CurvasMedioDom.csv")
+    else:
+        df_curvas_uso = None
+
+    if df_curvas_uso is not None:
+        df_curvas_uso.columns = df_curvas_uso.columns.str.strip()
+        col_m_curv = next((c for c in df_curvas_uso.columns if c.lower() == 'medio'), df_curvas_uso.columns[0])
+        col_i_curv = next((c for c in df_curvas_uso.columns if 'invers' in c.lower() or 'spend' in c.lower()), 'Inversión')
+        col_c_curv = next((c for c in df_curvas_uso.columns if 'contrib' in c.lower() or 'sales' in c.lower()), 'Contribución')
+        medios_dinamicos = sorted(list(df_curvas_uso[col_m_curv].dropna().unique()))
+    else:
+        medios_dinamicos = list(canales_meta.keys())
+        col_m_curv, col_i_curv, col_c_curv = 'Medio', 'Inversión', 'Contribución'
+
+    palette_pool_tab5 = px.colors.qualitative.Plotly + px.colors.qualitative.Safe + px.colors.qualitative.Dark24
+    colores_medios_tab5 = {m: palette_pool_tab5[i % len(palette_pool_tab5)] for i, m in enumerate(medios_dinamicos)}
+
+    with c_up_plan2:
+        st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
+        st.caption(msg_origen_plan)
+        st.caption(f"🎯 **Medios detectados en el modelo ({len(medios_dinamicos)}):** " + ", ".join([f"`{m}`" for m in medios_dinamicos]))
+
+    if df_plan_raw is None:
+        st.info("ℹ️ Sube un archivo de Plan de Medios o coloca `MediaPlan_STBX.csv` / `MediaPlan.csv` en la carpeta para activar la simulación.")
+    else:
+        df_plan = df_plan_raw.copy()
+        date_col_plan = df_plan.columns[0]
+        df_plan.rename(columns={date_col_plan: 'DateWeekClose'}, inplace=True)
+
+        # 2. Detección dinámica de la métrica objetivo (ADTs, AWOs, Ventas, Sales)
+        col_target_plan = next((c for c in df_plan.columns if c.lower() in ['adts', 'awos', 'sales', 'ventas', 'transacciones', 'orders']), None)
+        if col_target_plan is None:
+            col_target_plan = df_plan.columns[-1]
+
+        # 3. Detección dinámica de métricas intermedias de embudo presentes en el plan
+        funnel_cols_plan = []
+        for c in df_plan.columns:
+            if c.lower() in ['dateweekclose', 'cy', col_target_plan.lower()]:
+                continue
+            # Descartar si coincide con un canal de medios
+            c_cl = c.lower().replace(" ", "").replace("_", "")
+            es_canal = any(m.lower().replace(" ", "") in c_cl or c_cl in m.lower().replace(" ", "") for m in medios_dinamicos)
+            if not es_canal and np.issubdtype(df_plan[c].dtype, np.number):
+                funnel_cols_plan.append(c)
+
+        # 4. Mapeo dinámico de inversión semanal por medio
+        df_spend_plan = pd.DataFrame({'DateWeekClose': df_plan['DateWeekClose']})
+        for m in medios_dinamicos:
+            df_spend_plan[m] = 0.0
+
+        for col in df_plan.columns:
+            if col in ['DateWeekClose', col_target_plan] + funnel_cols_plan:
+                continue
+            val_col = pd.to_numeric(df_plan[col], errors='coerce').fillna(0.0)
+            col_c = col.lower().replace(" ", "").replace("_", "").replace("-", "")
+
+            matched_m = None
+            for m in medios_dinamicos:
+                m_c = m.lower().replace(" ", "").replace("_", "").replace("-", "")
+                if m_c == col_c or m_c in col_c or col_c in m_c:
+                    matched_m = m; break
+                if ('some' in col_c or 'social' in col_c) and ('some' in m_c or 'social' in m_c):
+                    matched_m = m; break
+                if 'video' in col_c and 'video' in m_c:
+                    matched_m = m; break
+                if 'ooh' in col_c and 'ooh' in m_c:
+                    matched_m = m; break
+                if 'print' in col_c and 'print' in m_c:
+                    matched_m = m; break
+                if 'radio' in col_c and 'radio' in m_c:
+                    matched_m = m; break
+
+            if matched_m:
+                df_spend_plan[matched_m] += val_col
+
+        # Detección Real vs Forecast según la métrica objetivo
+        mask_real_plan = df_plan[col_target_plan].notna()
+        mask_forecast_plan = df_plan[col_target_plan].isna()
+        n_weeks_plan = len(df_plan)
+        n_real_plan = int(mask_real_plan.sum())
+        n_forecast_plan = int(mask_forecast_plan.sum())
+        weeks_labels_plan = df_plan['DateWeekClose'].astype(str).tolist()
+
+        # Calibración de factores no-media
+        with st.expander("🎛️ Calibración de Métricas No-Media & Sensibilidad de Marca", expanded=False):
+            col_nc1, col_nc2, col_nc3 = st.columns(3)
+            with col_nc1:
+                delta_bl_tab5 = st.slider("Variación Orgánica / Baseline (%):", -30, 30, 0, 1, format="%+d%%", key="sl_bl_tab5") / 100.0
+            with col_nc2:
+                delta_ctrl_tab5 = st.slider("Eventos Especiales / Estacionalidad (%):", -30, 30, 0, 5, format="%+d%%", key="sl_ctrl_tab5") / 100.0
+                delta_ext_tab5 = st.slider("Factores Externos (Clima / FX) (%):", -30, 30, 0, 5, format="%+d%%", key="sl_ext_tab5") / 100.0
+            with col_nc3:
+                mult_indirect_tab5 = st.slider("Sensibilidad de Intermediarios (Brand Lift):", 0.5, 2.0, 1.0, 0.05, format="%.2fx", key="sl_ind_tab5")
+
+        # 5. Atribución Directa de Medios mediante curvas de saturación
+        contrib_medios_directa_tab5 = {m: np.zeros(n_weeks_plan) for m in medios_dinamicos}
+        mean_sales_real = df_plan.loc[mask_real_plan, col_target_plan].mean() if n_real_plan > 0 else 380.0
+
+        for m in medios_dinamicos:
+            if df_curvas_uso is not None and m in df_curvas_uso[col_m_curv].values:
+                sub_c = df_curvas_uso[df_curvas_uso[col_m_curv] == m].sort_values(by=col_i_curv)
+                x_c = sub_c[col_i_curv].values
+                y_c = sub_c[col_c_curv].values
+            else:
+                x_c = np.linspace(1000, 2000000, 100)
+                y_c = np.linspace(0.0001, 0.015, 100)
+
+            sp_vals = df_spend_plan[m].values
+            # Contribución directa relativa a la escala de ventas del modelo
+            contrib_pct = np.interp(sp_vals, x_c, y_c)
+            # Escala al orden de magnitud de la métrica objetivo
+            contrib_medios_directa_tab5[m] = contrib_pct * (mean_sales_real / 0.08)
+
+        media_direct_total_tab5 = sum([contrib_medios_directa_tab5[m] for m in medios_dinamicos])
+
+        # 6. Descomposición Orgánica y de Intermediarios adaptada a la escala de STBX
+        base_val_t5 = (mean_sales_real * 0.45) * (1.0 + delta_bl_tab5)
+        vec_baseline_t5 = np.full(n_weeks_plan, base_val_t5)
+        vec_ctrl_t5 = np.sin(np.linspace(0, 3.14, n_weeks_plan)) * (mean_sales_real * 0.04) * (1.0 + delta_ctrl_tab5)
+        vec_ext_t5 = np.cos(np.linspace(0, 6.28, n_weeks_plan)) * (mean_sales_real * 0.03) * (1.0 + delta_ext_tab5)
+
+        # Brand Intermediaries como amortiguador
+        lift_brand_t5 = (media_direct_total_tab5 * 0.60) * mult_indirect_tab5
+        vec_brand_t5 = (mean_sales_real * 0.35) + lift_brand_t5
+
+        sales_calc_tab5 = vec_baseline_t5 + vec_ctrl_t5 + vec_ext_t5 + vec_brand_t5 + media_direct_total_tab5
+        sales_final_tab5 = np.copy(sales_calc_tab5)
+        for i in range(n_weeks_plan):
+            if mask_real_plan.iloc[i]:
+                sales_final_tab5[i] = df_plan[col_target_plan].iloc[i]
+
+        # 7. Descomposición dinámica de métricas de embudo presentes en el plan
+        funnel_projections = {}
+        funnel_media_decomp = {}
+        funnel_base_decomp = {}
+
+        # Pesos de afinidad heurísticos según tipo de canal
+        afinidad_tipo = {
+            'branding': {'video': 2.0, 'ooh': 1.8, 'some': 1.2, 'print': 0.8, 'radio': 0.6},
+            'consideration': {'some': 1.8, 'video': 1.6, 'radio': 1.2, 'ooh': 1.0, 'print': 0.8},
+            'conversion': {'some': 2.5, 'video': 1.8, 'radio': 1.0, 'ooh': 0.5, 'print': 0.5}
+        }
+
+        for fc in funnel_cols_plan:
+            vals_fc_real = pd.to_numeric(df_plan[fc], errors='coerce').values
+            proj_fc = np.copy(vals_fc_real)
+            base_real_m = vals_fc_real[mask_real_plan][-1] if (n_real_plan > 0 and pd.notna(vals_fc_real[mask_real_plan][-1])) else (vals_fc_real[mask_real_plan].mean() if n_real_plan > 0 else 1.0)
+
+            # Clasificar afinidad según el nombre
+            fc_l = fc.lower()
+            if any(k in fc_l for k in ['image', 'mental', 'awareness']):
+                af_key = 'branding'
+            elif any(k in fc_l for k in ['app', 'dowload', 'digital', 'intent', 'activac']):
+                af_key = 'conversion'
+            else:
+                af_key = 'consideration'
+            pesos_af = afinidad_tipo[af_key]
+
+            # Forecast para semanas sin datos
+            for i in range(n_weeks_plan):
+                if mask_forecast_plan.iloc[i]:
+                    # Impulso proporcional a la inversión de medios en esa semana
+                    spend_ratio_w = df_spend_plan[medios_dinamicos].iloc[i].sum() / max(1.0, df_spend_plan[medios_dinamicos].sum().mean())
+                    proj_fc[i] = base_real_m * (0.90 + (0.12 * spend_ratio_w * mult_indirect_tab5))
+
+            funnel_projections[fc] = proj_fc
+
+            # Descomposición en Base + Medios
+            c_medios_fc = {m: np.zeros(n_weeks_plan) for m in medios_dinamicos}
+            base_fc = np.zeros(n_weeks_plan)
+
+            for w in range(n_weeks_plan):
+                tot_w = proj_fc[w]
+                lift_total_w = tot_w * 0.28 * mult_indirect_tab5
+                pesos_w = {m: df_spend_plan[m].iloc[w] * pesos_af.get(m.lower(), 1.0) for m in medios_dinamicos}
+                suma_pw = sum(pesos_w.values())
+
+                if suma_pw > 0 and lift_total_w > 0:
+                    for m in medios_dinamicos:
+                        c_medios_fc[m][w] = lift_total_w * (pesos_w[m] / suma_pw)
+                    base_fc[w] = max(0.0, tot_w - lift_total_w)
+                else:
+                    base_fc[w] = tot_w
+
+            funnel_media_decomp[fc] = c_medios_fc
+            funnel_base_decomp[fc] = base_fc
+
+        # Diccionario para el selector dinámico
+        dict_vars_fore_t5 = {
+            f"{col_target_plan} (Ventas Finales)": {
+                "serie": sales_final_tab5,
+                "formato": "{:,.1f}" if mean_sales_real < 10000 else "{:,.0f}",
+                "unidad": col_target_plan
+            }
+        }
+        for fc in funnel_cols_plan:
+            m_val = funnel_projections[fc][mask_real_plan].mean() if n_real_plan > 0 else 1.0
+            dict_vars_fore_t5[fc] = {
+                "serie": funnel_projections[fc],
+                "formato": "{:.4f}" if m_val < 1.0 else ("{:,.1f}" if m_val < 1000 else "{:,.0f}"),
+                "unidad": fc
+            }
+
+        # 8. Cálculos Financieros
+        sp_tot_t5 = df_spend_plan[medios_dinamicos].sum().sum()
+        sp_dev_t5 = df_spend_plan[mask_real_plan][medios_dinamicos].sum().sum()
+        sp_rem_t5 = df_spend_plan[mask_forecast_plan][medios_dinamicos].sum().sum()
+
+        # Precio promedio estimado para transacciones
+        ticket_promedio = 95.0 if col_target_plan.lower() == 'adts' else 222.73
+        rev_tot_t5 = sales_final_tab5.sum() * ticket_promedio * (7.0 if col_target_plan.lower() == 'adts' else 1.0)
+        roi_camp_t5 = (rev_tot_t5 / sp_tot_t5) if sp_tot_t5 > 0 else 0.0
+
+        sales_tot_t5 = sales_final_tab5.sum()
+        sales_dev_t5 = sales_final_tab5[mask_real_plan].sum()
+        # Comparativa vs período devengado anualizado
+        pct_lift_fore_t5 = (((sales_tot_t5 - sales_dev_t5) / max(1.0, (sales_dev_t5 / max(1, n_real_plan)) * max(1, n_forecast_plan))) - 1.0) * 100
+
+        # Tarjetas KPIs
+        k_p1, k_p2, k_p3, k_p4, k_p5 = st.columns([1, 1, 1, 1, 1.25], gap="medium")
+        with k_p1:
+            st.markdown(f"""
+                <div class="kpi-container">
+                    <div class="kpi-title">Inversión Total Campaña</div>
+                    <div class="kpi-value" style="color:{COLOR_NAVY};">${sp_tot_t5/1e6:.2f}M</div>
+                    <div class="kpi-delta" style="color:#64748b;">{n_weeks_plan} Semanas Planificadas</div>
+                </div>
+            """, unsafe_allow_html=True)
+
+        with k_p2:
+            st.markdown(f"""
+                <div class="kpi-container">
+                    <div class="kpi-title">Inversión Devengada</div>
+                    <div class="kpi-value" style="color:{COLOR_CORNFLOWER};">${sp_dev_t5/1e6:.2f}M</div>
+                    <div class="kpi-delta" style="color:#10B981;">{n_real_plan} Semanas Reales ({sp_dev_t5/max(1.0, sp_tot_t5)*100:.1f}%)</div>
+                </div>
+            """, unsafe_allow_html=True)
+
+        with k_p3:
+            st.markdown(f"""
+                <div class="kpi-container">
+                    <div class="kpi-title">Inversión Restante</div>
+                    <div class="kpi-value" style="color:{COLOR_AMBER};">${sp_rem_t5/1e6:.2f}M</div>
+                    <div class="kpi-delta" style="color:#64748b;">{n_forecast_plan} Semanas Forecast ({sp_rem_t5/max(1.0, sp_tot_t5)*100:.1f}%)</div>
+                </div>
+            """, unsafe_allow_html=True)
+
+        with k_p4:
+            st.markdown(f"""
+                <div class="kpi-container">
+                    <div class="kpi-title">Estimación ROI & Lift</div>
+                    <div class="kpi-value" style="color:{COLOR_TEAL};">{roi_camp_t5:.2f}x</div>
+                    <div class="kpi-delta" style="color:{'#10B981' if pct_lift_fore_t5 >= 0 else COLOR_RED};">
+                        {pct_lift_fore_t5:+.1f}% vs Ritmo Real
+                    </div>
+                </div>
+            """, unsafe_allow_html=True)
+
+        with k_p5:
+            sel_var_fore_t5 = st.selectbox(
+                "Métrica Forecast:",
+                options=list(dict_vars_fore_t5.keys()),
+                index=0,
+                key="sel_kpi_dyn_tab5",
+                label_visibility="collapsed"
+            )
+            m_var_t5 = dict_vars_fore_t5[sel_var_fore_t5]
+            s_val_t5 = m_var_t5["serie"]
+            v_real_m_t5 = s_val_t5[mask_real_plan].mean() if n_real_plan > 0 else 1.0
+            v_fore_m_t5 = s_val_t5[mask_forecast_plan].mean() if n_forecast_plan > 0 else v_real_m_t5
+            pct_var_t5 = ((v_fore_m_t5 / max(1e-6, v_real_m_t5)) - 1.0) * 100
+            c_crec_t5 = "#10B981" if pct_var_t5 >= 0 else COLOR_RED
+
+            st.markdown(f"""
+                <div class="kpi-container" style="border-top: 3px solid {COLOR_CORNFLOWER};">
+                    <div>
+                        <div class="kpi-title">Forecast: {sel_var_fore_t5[:18]}</div>
+                        <div class="kpi-value" style="color:{COLOR_CORNFLOWER};">{m_var_t5["formato"].format(v_fore_m_t5)}</div>
+                    </div>
+                    <div class="kpi-delta" style="color:{c_crec_t5}; font-weight:800;">
+                        {pct_var_t5:+.1f}% vs Devengado
+                    </div>
+                </div>
+            """, unsafe_allow_html=True)
+
+        st.markdown("<br>", unsafe_allow_html=True)
+
+        # 9. Tres Donas de Media Mix
+        st.markdown("""
+            <div class="section-card">
+                <span class="section-badge">🍩 Distribución de Inversión</span>
+                <h3 style="margin: 0; font-size: 1.15rem; font-weight: 800; color: #000050;">
+                    Media Mix de la Campaña: Total, Devengado y Remanente
+                </h3>
+            </div>
+        """, unsafe_allow_html=True)
+
+        c_don1_t5, c_don2_t5, c_don3_t5 = st.columns(3)
+        def render_donut_tab5(series_sp, tit, subtit):
+            fig = go.Figure(data=[go.Pie(
+                labels=series_sp.index,
+                values=series_sp.values,
+                hole=0.60,
+                marker=dict(colors=[colores_medios_tab5[m] for m in series_sp.index]),
+                textinfo="percent",
+                hovertemplate="<b>%{label}</b><br>Inversión: $%{value:,.0f}<br>Mix: %{percent}<extra></extra>"
+            )])
+            fig.update_layout(
+                title=dict(text=f"<b>{tit}</b><br><span style='font-size:11px;color:#64748b;'>{subtit}</span>", font=dict(size=13, color=COLOR_NAVY)),
+                height=320, margin=dict(l=10, r=10, t=50, b=10),
+                legend=dict(orientation="h", yanchor="bottom", y=-0.25, xanchor="center", x=0.5, font=dict(size=8))
+            )
+            return fig
+
+        with c_don1_t5:
+            st.plotly_chart(render_donut_tab5(df_spend_plan[medios_dinamicos].sum(), "1. Total Campaña", f"${sp_tot_t5/1e6:.2f}M ({n_weeks_plan} Semanas)"), use_container_width=True)
+        with c_don2_t5:
+            st.plotly_chart(render_donut_tab5(df_spend_plan[mask_real_plan][medios_dinamicos].sum(), "2. Devengado (Real)", f"${sp_dev_t5/1e6:.2f}M ({n_real_plan} Semanas)"), use_container_width=True)
+        with c_don3_t5:
+            st.plotly_chart(render_donut_tab5(df_spend_plan[mask_forecast_plan][medios_dinamicos].sum(), "3. El que Falta (Forecast)", f"${sp_rem_t5/1e6:.2f}M ({n_forecast_plan} Semanas)"), use_container_width=True)
+
+        st.markdown("<br>", unsafe_allow_html=True)
+
+        # 10. Gráficas de Barras Acumulativas (Sólido en Reales / Translúcido en Forecast)
+        st.markdown(f"""
+            <div class="section-card">
+                <span class="section-badge">📊 Atribución Semanal por Driver</span>
+                <h3 style="margin: 0; font-size: 1.15rem; font-weight: 800; color: #000050;">
+                    Descomposición de Ventas ({col_target_plan}) y Métricas de Funnel con Contribución de Medios
+                </h3>
+                <p style="margin: 0.2rem 0 0 0; font-size: 0.8rem; color: #64748b;">
+                    Barras en <b>color sólido</b>: Datos Reales devengados | Barras en <b>color translúcido / degradado</b>: Forecast proyectado.
+                </p>
+            </div>
+        """, unsafe_allow_html=True)
+
+        def hex_to_rgba_t5(hex_c, alpha):
+            hex_c = hex_c.lstrip('#')
+            r, g, b = tuple(int(hex_c[i:i+2], 16) for i in (0, 2, 4))
+            return f"rgba({r}, {g}, {b}, {alpha})"
+
+        def gen_colores_t5(hex_c):
+            return [hex_to_rgba_t5(hex_c, 1.0) if mask_real_plan.iloc[i] else hex_to_rgba_t5(hex_c, 0.40) for i in range(n_weeks_plan)]
+
+        # Tabs dinámicas: Métrica de Ventas + Métricas de Embudo detectadas
+        titulos_tabs = [f"🛒 {col_target_plan} (Ventas)"] + [f"📈 {fc}" for fc in funnel_cols_plan]
+        tabs_funnel_obj = st.tabs(titulos_tabs)
+
+        # Tab Ventas
+        with tabs_funnel_obj[0]:
+            fig_bar_target = go.Figure()
+            fig_bar_target.add_trace(go.Bar(x=weeks_labels_plan, y=vec_baseline_t5, name="Baseline", marker_color=gen_colores_t5(PALETA_DRIVERS["Baseline"]), hovertemplate=f"<b>Baseline</b>: %{{y:,.1f}} {col_target_plan}<extra></extra>"))
+            fig_bar_target.add_trace(go.Bar(x=weeks_labels_plan, y=vec_ctrl_t5, name="Variables Control / Eventos", marker_color=gen_colores_t5(PALETA_DRIVERS["Variables Control / Eventos"]), hovertemplate=f"<b>Eventos</b>: %{{y:,.1f}} {col_target_plan}<extra></extra>"))
+            fig_bar_target.add_trace(go.Bar(x=weeks_labels_plan, y=vec_ext_t5, name="Factores Externos", marker_color=gen_colores_t5(PALETA_DRIVERS["Factores Externos"]), hovertemplate=f"<b>Factores Externos</b>: %{{y:,.1f}} {col_target_plan}<extra></extra>"))
+            fig_bar_target.add_trace(go.Bar(x=weeks_labels_plan, y=vec_brand_t5, name="Brand Intermediaries", marker_color=gen_colores_t5(PALETA_DRIVERS["Brand Intermediaries"]), hovertemplate=f"<b>Brand Lift</b>: %{{y:,.1f}} {col_target_plan}<extra></extra>"))
+
+            for m in medios_dinamicos:
+                fig_bar_target.add_trace(go.Bar(x=weeks_labels_plan, y=contrib_medios_directa_tab5[m], name=f"{m}", marker_color=gen_colores_t5(colores_medios_tab5[m]), hovertemplate=f"<b>{m}</b>: %{{y:,.1f}} {col_target_plan}<extra></extra>"))
+
+            fig_bar_target.add_trace(go.Scatter(x=weeks_labels_plan, y=sales_final_tab5, mode="lines+markers", name=f"Total {col_target_plan}", line=dict(color=COLOR_NAVY, width=2.8), marker=dict(size=4.5, color=COLOR_NAVY), hovertemplate=f"<b>Total {col_target_plan}</b>: %{{y:,.1f}}<extra></extra>"))
+
+            if n_real_plan > 0 and n_real_plan < n_weeks_plan:
+                fig_bar_target.add_vline(x=n_real_plan - 0.5, line_width=2.5, line_dash="dash", line_color=COLOR_AMBER, annotation_text="← Reales Devengados | Inicio Forecast →", annotation_position="top right")
+
+            fig_bar_target.update_layout(barmode='stack', height=450, margin=dict(l=20, r=20, t=30, b=50), yaxis=dict(title=f"Volumen Semanal ({col_target_plan})", gridcolor="#f1f5f9"), xaxis=dict(tickangle=-45, tickfont=dict(size=8.5, color="#64748b")), legend=dict(orientation="h", yanchor="bottom", y=-0.48, xanchor="center", x=0.5, font=dict(size=8.5)), plot_bgcolor="white", hovermode="x unified")
+            st.plotly_chart(fig_bar_target, use_container_width=True)
+
+        # Tabs para cada Métrica de Embudo con desglose de medios
+        for idx_tab, fc in enumerate(funnel_cols_plan, start=1):
+            with tabs_funnel_obj[idx_tab]:
+                fig_fc = go.Figure()
+                fig_fc.add_trace(go.Bar(
+                    x=weeks_labels_plan, y=funnel_base_decomp[fc],
+                    name="Base Orgánica / Inercia",
+                    marker_color=gen_colores_t5(PALETA_DRIVERS["Base Orgánica"]),
+                    hovertemplate=f"<b>Base Orgánica</b>: %{{y:.4f}}<extra></extra>" if funnel_projections[fc].mean() < 1.0 else f"<b>Base Orgánica</b>: %{{y:,.0f}}<extra></extra>"
+                ))
+
+                for m in medios_dinamicos:
+                    fig_fc.add_trace(go.Bar(
+                        x=weeks_labels_plan, y=funnel_media_decomp[fc][m],
+                        name=f"{m}",
+                        marker_color=gen_colores_t5(colores_medios_tab5[m]),
+                        hovertemplate=f"<b>Lift {m}</b>: %{{y:.4f}}<extra></extra>" if funnel_projections[fc].mean() < 1.0 else f"<b>Lift {m}</b>: %{{y:,.0f}}<extra></extra>"
+                    ))
+
+                fig_fc.add_trace(go.Scatter(
+                    x=weeks_labels_plan, y=funnel_projections[fc],
+                    mode="lines+markers",
+                    name=f"Total {fc}",
+                    line=dict(color=COLOR_NAVY, width=2.5),
+                    marker=dict(size=4.5, color=COLOR_NAVY),
+                    hovertemplate=f"<b>Total {fc}</b>: %{{y:.4f}}<extra></extra>" if funnel_projections[fc].mean() < 1.0 else f"<b>Total {fc}</b>: %{{y:,.0f}}<extra></extra>"
+                ))
+
+                if n_real_plan > 0 and n_real_plan < n_weeks_plan:
+                    fig_fc.add_vline(x=n_real_plan - 0.5, line_width=2.2, line_dash="dash", line_color=COLOR_AMBER)
+
+                fig_fc.update_layout(
+                    barmode='stack', height=420, margin=dict(l=20, r=20, t=30, b=45),
+                    yaxis=dict(title=f"Nivel {fc}", gridcolor="#f1f5f9"),
+                    xaxis=dict(tickangle=-45, tickfont=dict(size=8.5)),
+                    legend=dict(orientation="h", yanchor="bottom", y=-0.45, xanchor="center", x=0.5, font=dict(size=8.5)),
+                    plot_bgcolor="white", hovermode="x unified"
+                )
+                st.plotly_chart(fig_fc, use_container_width=True)
