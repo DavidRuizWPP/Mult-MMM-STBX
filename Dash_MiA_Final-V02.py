@@ -36,6 +36,16 @@ COLOR_CORNFLOWER = "#5465FF" # Secundario: Cornflower Blue
 COLOR_PERIWINKLE = "#788BFF" # Secundario: Periwinkle
 COLOR_TEAL = "#00DBEE"       # Secundario: Teal
 COLOR_YELLOW = "#FCFE67"     # Secundario: Yellow
+COLOR_AMBER = "#F59E0B"
+COLOR_RED = "#EF4444"
+
+PALETA_DRIVERS = {
+    "Baseline": "#94A3B8",
+    "Variables Control / Eventos": "#A855F7",
+    "Factores Externos": "#38BDF8",
+    "Brand Intermediaries": "#818CF8",
+    "Base Orgánica": "#94A3B8"
+}
 
 PALETA_WPP = [
     COLOR_CORNFLOWER, COLOR_TEAL, COLOR_NAVY, COLOR_PERIWINKLE,
@@ -515,11 +525,13 @@ def ejecutar_optimizacion_engine(df_curvas, budget_anual, meses_con_actividad=12
 # ==============================================================================
 # TABS DE NAVEGACIÓN (4 PESTAÑAS)
 # ==============================================================================
-tab_results, tab_input, tab_opt, tab_pipeline = st.tabs([
+# AHORA (5 pestañas integradas):
+tab_results, tab_input, tab_opt, tab_pipeline, tab_campaign = st.tabs([
     "🏆 Resultados MiA (Contribución y ROI)", 
     "📁 Información Input (Data de Entrada)",
     "⚡ Media Optimization (Optimizador S-Curve)",
-    "🍕 Pipeline Funnel (Multi-MMM Simulator)"
+    "🍕 Pipeline Funnel (Multi-MMM Simulator)",
+    "🔮 Plan de Medios (Campaign Forecast)"
 ])
 
 # ##############################################################################
