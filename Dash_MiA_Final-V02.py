@@ -526,9 +526,9 @@ def ejecutar_optimizacion_engine(df_curvas, budget_anual, meses_con_actividad=12
 # TABS DE NAVEGACIÓN (4 PESTAÑAS)
 # ==============================================================================
 # AHORA (5 pestañas integradas):
-tab_results, tab_input, tab_opt, tab_pipeline, tab_campaign = st.tabs([
-    "🏆 Resultados MiA (Contribución y ROI)", 
+tab_input, tab_results, tab_opt, tab_pipeline, tab_campaign = st.tabs([
     "📁 Información Input (Data de Entrada)",
+    "🏆 Resultados MiA (Contribución y ROI)", 
     "⚡ Media Optimization (Optimizador S-Curve)",
     "🍕 Pipeline Funnel (Multi-MMM Simulator)",
     "🔮 Plan de Medios (Campaign Forecast)"
