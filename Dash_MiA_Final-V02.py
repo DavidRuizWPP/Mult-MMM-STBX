@@ -333,7 +333,7 @@ rev_f = filtrar_cy(rev_df)
 # ==============================================================================
 # HEADER PRINCIPAL
 # ==============================================================================
-nombre_logo = "Logo_WPP+ALSEA.png"
+nombre_logo = "Logo_WPP+ALSEA-stbx.png"
 logo_base64 = obtener_imagen_base64(nombre_logo)
 if logo_base64:
     logo_html = f'<img src="data:image/png;base64,{logo_base64}" alt="WPP + ALSEA" style="max-height: 48px; max-width: 220px; object-fit: contain;">'
